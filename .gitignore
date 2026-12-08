@@ -1,0 +1,11 @@
+.env
+.env.*
+node_modules/
+dist/
+.amplify/
+*.log
+*.pem
+*.key
+.DS_Store
+amplify_outputs.json
+.secrets/

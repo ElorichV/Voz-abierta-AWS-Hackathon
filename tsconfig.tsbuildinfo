@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/lib/amplifyclient.ts","./src/lib/gloss.test.ts","./src/lib/gloss.ts","./src/lib/landmarks.test.ts","./src/lib/landmarks.ts","./src/lib/speech.ts","./src/mediapipe/handcapture.tsx","./src/pages/classroom.tsx","./src/pages/studio.tsx","./src/three/signerviewer.tsx"],"version":"5.9.3"}
