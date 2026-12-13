@@ -5,4 +5,6 @@ export const auth = defineAuth({
   userAttributes: {
     preferredUsername: { required: false },
   },
+  // Solo intérpretes y asociaciones agregados a mano en la consola de Cognito.
+  groups: ['Validadores'],
 });

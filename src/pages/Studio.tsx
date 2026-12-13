@@ -114,7 +114,7 @@ export default function Studio() {
         say(`Revisión de ${signId} enviada a AppSync.`);
       } catch (e) {
         setPendingReviews((p) => [...p, review]);
-        say(`AppSync rechazó el envío; guardada local para exportar (${(e as Error).message}).`);
+        say(`No se pudo enviar (¿tu cuenta está en el grupo Validadores?); guardada local para exportar (${(e as Error).message}).`);
       }
     } else {
       setPendingReviews((p) => [...p, review]);
@@ -152,7 +152,7 @@ export default function Studio() {
         say(`Muestra subida a S3: ${key} (${sample.frameCount} frames).`);
         return;
       } catch (e) {
-        say(`Subida a S3 falló; muestra queda en buffer local (${(e as Error).message}).`);
+        say(`No se pudo subir (¿tu cuenta está en el grupo Validadores?); muestra queda en buffer local (${(e as Error).message}).`);
       }
     }
     setPendingSamples((p) => [...p, sample]);

@@ -11,7 +11,8 @@ const schema = a.schema({
     })
     .authorization((allow) => [
       allow.guest().to(['read']),
-      allow.authenticated().to(['read', 'create', 'update']),
+      allow.authenticated().to(['read']),
+      allow.group('Validadores'),
     ]),
   ValidationReview: a
     .model({
@@ -25,7 +26,8 @@ const schema = a.schema({
     })
     .authorization((allow) => [
       allow.guest().to(['read']),
-      allow.authenticated(),
+      allow.authenticated().to(['read']),
+      allow.group('Validadores'),
     ]),
   LandmarkSample: a
     .model({
@@ -38,7 +40,8 @@ const schema = a.schema({
     })
     .authorization((allow) => [
       allow.guest().to(['read']),
-      allow.authenticated(),
+      allow.authenticated().to(['read']),
+      allow.group('Validadores'),
     ]),
 });
 

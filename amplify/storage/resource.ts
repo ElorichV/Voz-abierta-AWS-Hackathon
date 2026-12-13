@@ -6,7 +6,8 @@ export const storage = defineStorage({
   access: (allow) => ({
     'landmarks/*': [
       allow.guest.to(['read']),
-      allow.authenticated.to(['read', 'write']),
+      allow.authenticated.to(['read']),
+      allow.groups(['Validadores']).to(['read', 'write']),
     ],
   }),
 });
