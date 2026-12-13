@@ -9,3 +9,4 @@ dist/
 .DS_Store
 amplify_outputs.json
 .secrets/
+*.tsbuildinfo
