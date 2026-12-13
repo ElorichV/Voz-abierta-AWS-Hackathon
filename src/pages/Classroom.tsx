@@ -1,9 +1,11 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import SignerViewer from '../three/SignerViewer';
 import { useHandLandmarker, classifySimple } from '../mediapipe/HandCapture';
 import { toGlossSequence } from '../lib/gloss';
 import { createRecognizer, speak } from '../lib/speech';
 import type { LandmarkPoint } from '../lib/landmarks';
+import { usePlayback } from '../lib/usePlayback';
+import { QUICK_PHRASES } from './Alphabet';
 
 const GLOSS_ES: Record<string, string> = {
   HOLA: 'hola',
@@ -11,15 +13,15 @@ const GLOSS_ES: Record<string, string> = {
   GRACIAS: 'gracias',
 };
 
-export default function Classroom() {
+export default function Classroom({ autoDemo = false }: { autoDemo?: boolean }) {
   const [input, setInput] = useState('');
-  const [glosses, setGlosses] = useState<string[]>([]);
-  const [step, setStep] = useState(0);
+  const { glosses, step, activeGloss, stepKey, play } = usePlayback();
   const [listening, setListening] = useState(false);
   const [detected, setDetected] = useState<string | null>(null);
   const [demoMsg, setDemoMsg] = useState('');
   const lastSpoken = useRef(0);
   const recognizerRef = useRef<ReturnType<typeof createRecognizer>>(null);
+  const demoTimer = useRef<number>();
 
   const onFrame = useMemo(
     () => (hands: LandmarkPoint[][]) => {
@@ -34,22 +36,11 @@ export default function Classroom() {
   );
   const cam = useHandLandmarker(onFrame);
 
-  const playGlosses = (seq: string[]) => {
-    setGlosses(seq);
-    setStep(0);
-    if (!seq.length) return;
-    let i = 0;
-    const timer = setInterval(() => {
-      i++;
-      if (i >= seq.length) {
-        clearInterval(timer);
-        return;
-      }
-      setStep(i);
-    }, 1400);
+  const translate = (text: string) => {
+    window.clearTimeout(demoTimer.current);
+    setDemoMsg('');
+    play(toGlossSequence(text));
   };
-
-  const translate = (text: string) => playGlosses(toGlossSequence(text));
 
   const toggleMic = () => {
     if (listening) {
@@ -77,18 +68,26 @@ export default function Classroom() {
     setListening(true);
   };
 
-  const runDemo = async () => {
-    setDemoMsg('Demo: el maestro dice «Hola, gracias por venir a la escuela»…');
-    const seq = toGlossSequence('hola gracias escuela');
-    playGlosses(seq);
+  function runDemo() {
+    window.clearTimeout(demoTimer.current);
+    setDemoMsg('Demo sin cámara ni micrófono: el maestro se presenta con «Soy Axel».');
+    play(toGlossSequence('Soy Axel'));
     setDetected(null);
-    await new Promise((r) => setTimeout(r, 4500));
-    setDemoMsg('Demo: la alumna responde con palma abierta → detectado HOLA en voz alta.');
-    setDetected('HOLA');
-    speak('hola');
-  };
+    demoTimer.current = window.setTimeout(() => {
+      setDemoMsg('Respuesta simulada de la alumna: «Hola».');
+      setDetected('HOLA');
+      speak('hola');
+    }, 4000);
+  }
 
-  const activeGloss = glosses[step] ?? null;
+  const demo = useRef(runDemo);
+  useEffect(() => {
+    if (autoDemo) demo.current();
+    return () => {
+      window.clearTimeout(demoTimer.current);
+      recognizerRef.current?.stop();
+    };
+  }, [autoDemo]);
 
   return (
     <section className="space-y-6">
@@ -106,19 +105,20 @@ export default function Classroom() {
       <div className="grid gap-6 md:grid-cols-2">
         <div className="space-y-3 rounded-xl bg-slate-800/60 p-4">
           <h3 className="font-semibold text-sky-300">Maestro → Alumna (voz/texto a seña)</h3>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && translate(input)}
               placeholder="Escribe o dicta una frase, ej. «hola maestro»"
-              className="flex-1 rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white"
+              className="min-w-0 flex-1 basis-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white sm:basis-32"
               aria-label="Texto del maestro"
             />
             <button
               onClick={toggleMic}
               className={`px-3 py-2 rounded-lg font-semibold ${listening ? 'bg-red-600' : 'bg-sky-600'} text-white`}
               aria-pressed={listening}
+              aria-label={listening ? 'Detener dictado' : 'Dictar texto'}
             >
               {listening ? '◼' : '🎙'}
             </button>
@@ -126,8 +126,14 @@ export default function Classroom() {
               onClick={() => translate(input)}
               className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold"
             >
-              Traducir
+              Mostrar señas
             </button>
+          </div>
+          <div className="flex flex-wrap gap-2" aria-label="Frases de ejemplo">
+            {QUICK_PHRASES.map((phrase) => (
+              <button key={phrase} type="button" className="rounded-lg border border-slate-600 px-3 py-2 text-sm hover:bg-slate-700"
+                onClick={() => { setInput(phrase); translate(phrase); }}>{phrase}</button>
+            ))}
           </div>
           {glosses.length > 0 && (
             <p className="text-sm text-slate-300">
@@ -136,7 +142,7 @@ export default function Classroom() {
               ))}
             </p>
           )}
-          <SignerViewer activeGloss={activeGloss} />
+          <SignerViewer activeGloss={activeGloss} stepKey={stepKey} />
         </div>
 
         <div className="space-y-3 rounded-xl bg-slate-800/60 p-4">

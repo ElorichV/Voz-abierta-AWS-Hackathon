@@ -22,5 +22,6 @@
   { "id": "s21", "gloss": "EMERGENCIA", "spanishText": "emergencia", "category": "emergencia", "aliases": ["urgencia", "peligro"] },
   { "id": "s22", "gloss": "DOLOR", "spanishText": "dolor", "category": "emergencia", "aliases": ["me duele", "duele", "lastimé", "lastime"] },
   { "id": "s23", "gloss": "MEDICO", "spanishText": "médico", "category": "emergencia", "aliases": ["doctor", "doctora", "enfermera", "enfermero"] },
-  { "id": "s24", "gloss": "LLAMAR", "spanishText": "llamar", "category": "emergencia", "aliases": ["llamada", "teléfono", "telefono", "marca"] }
+  { "id": "s24", "gloss": "LLAMAR", "spanishText": "llamar", "category": "emergencia", "aliases": ["llamada", "teléfono", "telefono", "marca"] },
+  { "id": "s25", "gloss": "YO", "spanishText": "yo", "category": "saludo", "aliases": ["soy"] }
 ]
