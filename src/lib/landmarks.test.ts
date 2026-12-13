@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildSample, normalizeHand, validateSample, type LandmarkPoint } from './landmarks';
+import { loadLocalSamples, saveLocalSample, SAMPLE_STORAGE_KEY } from './localSamples';
 
 const hand = (dx = 0): LandmarkPoint[] =>
   Array.from({ length: 21 }, (_, i) => ({ x: dx + i * 0.01, y: i * 0.02, z: 0 }));
@@ -32,5 +33,16 @@ describe('buildSample + validateSample', () => {
     const s = buildSample('s01', [{ t: 0, hands: [hand()] }], 'derecha');
     expect(validateSample({ ...s, frameCount: 9 })).toBe(false);
     expect(validateSample({ ...s, handedness: 'pies' })).toBe(false);
+    expect(validateSample({ ...s, frames: [{ t: 0, hands: [null] }] })).toBe(false);
+    expect(validateSample({ ...s, frames: [{ t: 0, hands: [] }] })).toBe(false);
+  });
+
+  it('restaura las muestras después de recargar y descarta registros inválidos', () => {
+    const values = new Map<string, string>();
+    const storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); } };
+    const sample = buildSample('s01', [{ t: 0, hands: [hand()] }], 'derecha');
+    storage.setItem(SAMPLE_STORAGE_KEY, '[{"schemaVersion":2}]');
+    saveLocalSample(sample, storage);
+    expect(loadLocalSamples({ getItem: storage.getItem })).toEqual([sample]);
   });
 });

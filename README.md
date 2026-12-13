@@ -1,5 +1,7 @@
 # Voz Abierta Studio
 
+> **Contenido experimental y no certificado.** Las señas no han sido validadas ni certificadas por intérpretes, asociaciones ni autoridades de LSM. No sustituye a un intérprete certificado.
+
 Puente bidireccional entre español y **Lengua de Señas Mexicana (LSM)** para el aula,
 más un estudio comunitario de validación en campo con asociaciones de personas sordas.
 
@@ -34,24 +36,34 @@ flowchart LR
 **Privacidad por diseño:** el video nunca sale del navegador. MediaPipe extrae 21
 landmarks por mano en WASM local; a S3 solo suben vectores normalizados
 (relativos a la muñeca, escalados por distancia muñeca→MCP medio). No se almacenan
-imágenes, video ni datos biométricos de personas.
+imágenes ni video. Las coordenadas describen movimientos de personas: pide su
+autorización antes de grabar y evita incluir datos identificatorios.
 
 ## Funcionalidades
 
 1. **Modo Aula (bidireccional)**
-   - Maestro → Alumna: texto o dictado (Web Speech API `es-MX`) → glosas LSM
-     (léxico de 24 señas escolares, aliases + dactilología `LETRA_*`) → avatar
-     Three.js con poses por glosa listo para keyframes reales.
+   - Maestro → Alumna: texto o dictado (Web Speech API `es-MX`) → glosas por
+     coincidencias en el léxico → avatar Three.js. Para una palabra sin pose,
+     el avatar deletrea. No es traducción libre ni IA generativa.
    - Alumna → Maestro: cámara + MediaPipe (2 manos) → clasificador heurístico
      (palma abierta = `HOLA`, puño = `GRACIAS`) → `speechSynthesis es-MX`.
    - **Modo Demo (1 clic):** simula ambos flujos sin cámara ni micrófono.
-2. **Estudio Comunitario LSM**
-   - Catálogo de 24 señas (`saludo`, `aula`, `emergencia`).
+2. **Abecedario y frases**
+   - 29 letras con Ñ, LL y RR; «Hola», «¿Cómo estás?» y «Soy [nombre]».
+   - Poses, movimientos y rig de manos adaptados de la tesis. Algunas formas de
+     la biblioteca de origen parten de configuraciones ASL; son aproximaciones
+     pendientes de revisión en LSM. Ver `src/lexicon/LICENSE-Voz-abierta.txt`.
+3. **Portal de intérpretes · señas guardadas**
+   - Consulta de entradas del léxico, el abecedario y metadatos de muestras
+     asociadas. Todos los ejemplos de la demo se presentan como borradores.
+   - No muestra reseñas. El estudio de captura se abre por separado desde el inicio.
+4. **Estudio Comunitario LSM**
    - Review de ~30 s: Correcta / Ajustar mano / Ajustar cara / Variante regional
      + organización y región.
    - Grabador de muestras: 3 s de landmarks JSON → `landmarks/{signId}/…json` en S3.
    - **Exportar corpus (.json)** para entrenamiento offline en Python de la tesis.
-   - Login por correo para el rol *Validador LSM*; lectura pública de catálogo.
+   - Solo el grupo Cognito `Validadores` puede escribir en AWS. El catálogo
+     y las muestras en AWS tienen lectura pública en la configuración existente.
 
 ## Correr en local
 
@@ -62,8 +74,11 @@ npm test           # Vitest: mapeo de glosas + esquema de landmarks
 npm run build      # tsc + vite build → dist/
 ```
 
-Sin `amplify_outputs.json` la app corre en modo local/demo (catálogo y exportación
-funcionan; reviews y uploads quedan en buffer exportable). Para backend local:
+Sin `amplify_outputs.json` el catálogo, el avatar y la exportación funcionan en
+modo local. Las muestras capturadas sin sincronización se conservan en
+`localStorage` tras recargar, dentro del mismo navegador y dirección del sitio.
+Exporta el JSON antes de borrar los datos del sitio. Las reseñas locales siguen
+siendo temporales. Para backend local:
 
 ```bash
 npx ampx sandbox    # despliega sandbox personal y escribe amplify_outputs.json
@@ -91,8 +106,12 @@ Git y `amplify.yml` ya trae `npx ampx pipeline-deploy` en la fase backend.
 
 El `ValidationReview` captura el juicio de intérpretes/asociaciones por seña
 (correcta, ajustes, variantes regionales) y `LandmarkSample` produce un corpus
-normalizado de LSM mexicana en JSON. Ambos exportables a `.json` para alimentar
-el pipeline de entrenamiento (Python) documentado en la tesis.
+normalizado en JSON para integrarlo con la tesis. El catálogo define la seña;
+las muestras son observaciones asociadas a esa entrada, no una validación
+automática. Para un corpus nacional, conservar variantes por región, documentar
+el consentimiento y hacer que intérpretes y comunidades revisen el material antes
+de publicarlo. Para entrenar un reconocedor, separar participantes y sesiones
+entre entrenamiento y evaluación.
 
 ## Evidencia del Agent Toolkit
 

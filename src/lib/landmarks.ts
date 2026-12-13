@@ -47,17 +47,21 @@ export function validateSample(s: unknown): s is LandmarkSample {
   const v = s as LandmarkSample;
   if (v.schemaVersion !== 1) return false;
   if (typeof v.signId !== 'string' || !v.signId) return false;
+  if (typeof v.createdAt !== 'string' || !Number.isFinite(Date.parse(v.createdAt))) return false;
+  if (v.region !== undefined && typeof v.region !== 'string') return false;
+  if (!inRange(v.durationMs, 0, Number.MAX_SAFE_INTEGER)) return false;
   if (!['izquierda', 'derecha', 'ambas'].includes(v.handedness)) return false;
   if (!Number.isInteger(v.frameCount) || v.frameCount < 1) return false;
   if (!Array.isArray(v.frames) || v.frames.length !== v.frameCount) return false;
   return v.frames.every(
     (f) =>
-      inRange(f.t, 0, Number.MAX_SAFE_INTEGER) &&
+      !!f && inRange(f.t, 0, Number.MAX_SAFE_INTEGER) &&
       Array.isArray(f.hands) &&
+      f.hands.length > 0 && f.hands.length <= 2 &&
       f.hands.every(
         (h) =>
-          h.length === 21 &&
-          h.every((p) => inRange(p.x, -1e3, 1e3) && inRange(p.y, -1e3, 1e3) && inRange(p.z, -1e3, 1e3)),
+          Array.isArray(h) && h.length === 21 &&
+          h.every((p) => !!p && inRange(p.x, -1e3, 1e3) && inRange(p.y, -1e3, 1e3) && inRange(p.z, -1e3, 1e3)),
       ),
   );
 }

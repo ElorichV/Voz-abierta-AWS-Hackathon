@@ -5,6 +5,7 @@ import { LEXICON } from '../lib/gloss';
 import { buildSample, validateSample, type LandmarkSample } from '../lib/landmarks';
 import { ensureAmplify, dataClient } from '../lib/amplifyClient';
 import { useHandLandmarker } from '../mediapipe/HandCapture';
+import { loadLocalSamples, saveLocalSample } from '../lib/localSamples';
 
 const VERDICTS = [
   { id: 'correcta', label: 'Correcta' },
@@ -41,7 +42,9 @@ export default function Studio() {
   const [log, setLog] = useState<string[]>([]);
 
   const [pendingReviews, setPendingReviews] = useState<PendingReview[]>([]);
-  const [pendingSamples, setPendingSamples] = useState<LandmarkSample[]>([]);
+  const [pendingSamples, setPendingSamples] = useState<LandmarkSample[]>(loadLocalSamples);
+  const [consent, setConsent] = useState(false);
+  const [recording, setRecording] = useState(false);
   const cam = useHandLandmarker();
 
   useEffect(() => {
@@ -124,6 +127,19 @@ export default function Studio() {
   };
 
   const recordSample = async () => {
+    if (!consent || recording) return;
+    setRecording(true);
+    try {
+      await captureSample();
+    } catch {
+      say('No se pudo grabar la muestra. Revisa el permiso de cámara.');
+      cam.stop();
+    } finally {
+      setRecording(false);
+    }
+  };
+
+  const captureSample = async () => {
     if (!cam.running) {
       await cam.start();
     }
@@ -141,22 +157,28 @@ export default function Studio() {
           path: key,
           data: new Blob([JSON.stringify(sample)], { type: 'application/json' }),
         }).result;
-        await dataClient().models.LandmarkSample.create({
+        const result = await dataClient().models.LandmarkSample.create({
           signId,
           s3Key: key,
           frameCount: sample.frameCount,
           handedness: 'ambas',
           region,
           createdAt: sample.createdAt,
-        });
+        }, { authMode: 'userPool' });
+        if (result.errors?.length || !result.data) throw new Error('No se pudo registrar la muestra');
         say(`Muestra subida a S3: ${key} (${sample.frameCount} frames).`);
         return;
-      } catch (e) {
-        say(`No se pudo subir (¿tu cuenta está en el grupo Validadores?); muestra queda en buffer local (${(e as Error).message}).`);
+      } catch {
+        say('No se pudo sincronizar la muestra. Verifica tu acceso como Validador.');
       }
     }
     setPendingSamples((p) => [...p, sample]);
-    say(`Muestra guardada en buffer local (${sample.frameCount} frames).`);
+    try {
+      saveLocalSample(sample);
+      say(`Muestra guardada en este navegador (${sample.frameCount} cuadros).`);
+    } catch {
+      say('No se pudo guardar en el navegador. Exporta el corpus antes de recargar.');
+    }
   };
 
   const exportCorpus = () => {
@@ -181,6 +203,7 @@ export default function Studio() {
 
       <div className="rounded-xl bg-slate-800/60 p-4 space-y-2">
         <h3 className="font-semibold text-emerald-300">Acceso Validador LSM</h3>
+        <p className="text-sm text-slate-300">Solo los miembros del grupo Validadores pueden enviar reseñas y muestras a AWS.</p>
         {backend === false && (
           <p className="text-sm text-amber-300">
             Backend no configurado en este entorno. El catálogo y la exportación de corpus
@@ -265,8 +288,12 @@ export default function Studio() {
           <video ref={cam.videoRef} className="hidden" playsInline muted />
           <canvas ref={cam.canvasRef} className="w-full rounded-xl bg-slate-900" />
           <p className="text-xs text-slate-400">{cam.status}</p>
+          <label className="flex items-start gap-2 text-sm text-slate-200">
+            <input className="mt-1" type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
+            Tengo autorización de la persona participante para guardar las coordenadas de sus manos. Si se envían al corpus público, las coordenadas serán accesibles a otras personas.
+          </label>
           <div className="flex flex-wrap gap-2">
-            <button onClick={() => void recordSample()} className="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-semibold">
+            <button disabled={!consent || recording} onClick={() => void recordSample()} className="px-4 py-2 rounded-lg bg-cyan-700 hover:bg-cyan-600 disabled:opacity-50 text-white font-semibold">
               ● Grabar muestra de «{LEXICON.find((s) => s.id === signId)?.gloss}»
             </button>
             {cam.running && (
