@@ -9,6 +9,31 @@ export type Frame = { t: number; R: HandPose; L?: HandPose };
 
 export const alphabet = alphabetData.letras as Record<string, LetterPose>;
 export const signs = signData as Record<string, Frame[]>;
+
+export function greetingOffset(t: number): number[] {
+  const [start, middle, end] = signs.HOLA;
+  const origin = start.R.offset ?? [0, 0, 0];
+  const through = middle.R.offset ?? origin;
+  const finish = end.R.offset ?? through;
+  const entering = t < middle.t;
+  const a = entering ? start : middle;
+  const b = entering ? middle : end;
+  const duration = b.t - a.t;
+  const u = Math.max(0, Math.min(1, (t - a.t) / duration));
+  const blend = u * u * (3 - 2 * u);
+  const from = entering ? origin : through;
+  const to = entering ? through : finish;
+  return from.map((value, axis) => {
+    const incoming = (through[axis] - origin[axis]) / (middle.t - start.t);
+    const outgoing = (finish[axis] - through[axis]) / (end.t - middle.t);
+    const velocity = incoming * outgoing > 0
+      ? Math.sign(incoming) * Math.min(Math.abs(incoming), Math.abs(outgoing))
+      : 0;
+    const tangent = entering ? u * u * (u - 1) : u * (1 - u) ** 2;
+    return (1 - blend) * value + blend * to[axis] + tangent * duration * velocity;
+  });
+}
+
 export const letterOf = (gloss: string) => gloss.startsWith('LETRA_') ? alphabet[gloss.slice(6)] : undefined;
 export function stepTime(gloss: string) {
   if (letterOf(gloss)) return 700;

@@ -1,12 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import rig from '../lexicon/hand-rig.json';
-import { letterOf, signs, type HandPose, type Movement } from './motion';
+import { greetingOffset, letterOf, signs, type HandPose, type Movement } from './motion';
+
+const CAMERA_PRESETS = {
+  medium: { label: 'Plano medio', position: [0, 1.48, 1.55], target: [0, 1.36, 0] },
+  hands: { label: 'Ver manos', position: [0, 1.48, 1.16], target: [-0.05, 1.40, 0.08] },
+  threeQuarter: { label: 'Perfil 3/4', position: [0.96, 1.53, 1.36], target: [0, 1.37, 0] },
+} as const;
+type CameraPreset = keyof typeof CAMERA_PRESETS;
 
 type Side = 'R' | 'L';
 type Shape = { orientation: number[] | null; rotations: Record<Side, Record<string, number[]>> };
 const shapes = rig.shapes as Record<string, Shape>;
-const v = (values: number[]) => new THREE.Vector3(values[0], values[1], values[2]);
+const v = (values: readonly number[]) => new THREE.Vector3(values[0], values[1], values[2]);
 const up = v([0, 1, 0]);
 const restFinger = v([-1, 0, 0]);
 const restPalm = v([0, -1, 0]);
@@ -27,6 +34,21 @@ const quaternion = (values?: number[]) => values
   ? new THREE.Quaternion(values[0], values[1], values[2], values[3]).normalize()
   : new THREE.Quaternion();
 const restPose: HandPose = { shape: 'plana', loc: 'reposo', palma: 'lado', dedos: 'abajo' };
+
+function studioBackground() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const context = canvas.getContext('2d');
+  if (!context) return null;
+  const gradient = context.createRadialGradient(64, 38, 6, 64, 52, 88);
+  gradient.addColorStop(0, '#172033');
+  gradient.addColorStop(1, '#0b1020');
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, 128, 128);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
 
 function wrist(side: Side, pose: HandPose, trained: boolean) {
   const source = shapes[pose.shape]?.orientation;
@@ -82,6 +104,8 @@ export default function SignerViewer({ activeGloss, stepKey, className }: Props)
   const mountRef = useRef<HTMLDivElement>(null);
   const step = useRef({ gloss: activeGloss, key: stepKey });
   const [unavailable, setUnavailable] = useState(false);
+  const [preset, setPreset] = useState<CameraPreset>('medium');
+  const presetRef = useRef<CameraPreset>(preset);
   step.current = { gloss: activeGloss, key: stepKey };
 
   useEffect(() => {
@@ -94,39 +118,68 @@ export default function SignerViewer({ activeGloss, stepKey, className }: Props)
       return;
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x102338);
+    const background = studioBackground();
+    scene.background = background ?? new THREE.Color(0x0b1020);
     const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 10);
     mount.appendChild(renderer.domElement);
     renderer.domElement.setAttribute('aria-hidden', 'true');
 
     const geometry = new Set<THREE.BufferGeometry>();
-    const skin = new THREE.MeshStandardMaterial({ color: 0xf0bc92, roughness: 0.68 });
-    const cloth = new THREE.MeshStandardMaterial({ color: 0x286884, roughness: 0.8 });
-    const features = new THREE.MeshStandardMaterial({ color: 0x242436 });
+    const skin = new THREE.MeshStandardMaterial({ color: 0xecb68d, roughness: 0.58 });
+    const cloth = new THREE.MeshStandardMaterial({ color: 0x216782, roughness: 0.87 });
+    const features = new THREE.MeshStandardMaterial({ color: 0x232334, roughness: 0.65 });
     const mesh = (g: THREE.BufferGeometry, material: THREE.Material, parent: THREE.Object3D) => {
       geometry.add(g);
       const object = new THREE.Mesh(g, material);
+      object.castShadow = true;
       parent.add(object);
       return object;
     };
-    const torso = mesh(new THREE.CapsuleGeometry(0.155, 0.22, 8, 20), cloth, scene);
+    const shadow = new THREE.ShadowMaterial({ color: 0x050913, opacity: 0.22 });
+    const floor = mesh(new THREE.CircleGeometry(0.76, 48), shadow, scene);
+    floor.position.y = 0.929;
+    floor.rotation.x = -Math.PI / 2;
+    floor.castShadow = false;
+    floor.receiveShadow = true;
+    const torso = mesh(new THREE.CapsuleGeometry(0.155, 0.22, 12, 32), cloth, scene);
     torso.position.y = 1.2;
     torso.scale.set(1.19, 1, 0.62);
-    const head = mesh(new THREE.SphereGeometry(0.095, 32, 24), skin, scene);
-    head.position.y = 1.62;
+    const headRig = new THREE.Group();
+    headRig.position.y = 1.496;
+    scene.add(headRig);
+    const head = mesh(new THREE.SphereGeometry(0.095, 32, 24), skin, headRig);
+    head.position.y = 0.124;
     head.scale.y = 1.18;
-    const eyes = new THREE.SphereGeometry(0.01, 12, 8);
-    for (const x of [-0.032, 0.032]) mesh(eyes, features, scene).position.set(x, 1.637, 0.087);
-    const neck = mesh(new THREE.CylinderGeometry(0.039, 0.045, 0.10, 16), skin, scene);
-    neck.position.y = 1.496;
-    scene.add(new THREE.HemisphereLight(0xf6f8ff, 0x526274, 2.0));
-    const key = new THREE.DirectionalLight(0xffe7cf, 2.2);
-    key.position.set(-1, 3, 2);
-    scene.add(key);
+    const eyes = new THREE.SphereGeometry(0.009, 16, 12);
+    for (const x of [-0.032, 0.032]) mesh(eyes, features, headRig).position.set(x, 0.141, 0.087);
+    mesh(new THREE.SphereGeometry(0.015, 20, 14), skin, headRig).position.set(0, 0.121, 0.091);
+    mesh(new THREE.CylinderGeometry(0.039, 0.045, 0.10, 24), skin, headRig);
+    scene.add(new THREE.HemisphereLight(0xfff4e8, 0x40464f, 0.9));
+    const key = new THREE.DirectionalLight(0xfff1e6, 2.3);
+    key.position.set(1.5, 2.6, 2.4);
+    key.target.position.y = 1.3;
+    key.castShadow = true;
+    key.shadow.camera.left = key.shadow.camera.bottom = -0.85;
+    key.shadow.camera.right = key.shadow.camera.top = 0.85;
+    key.shadow.mapSize.set(1024, 1024);
+    key.shadow.radius = 3;
+    key.shadow.normalBias = 0.012;
+    scene.add(key, key.target);
+    const fill = new THREE.DirectionalLight(0xdfe8ff, 0.8);
+    fill.position.set(-1.8, 0.9, 2.4);
+    scene.add(fill);
+    const rim = new THREE.DirectionalLight(0x9ec1ff, 1.55);
+    rim.position.set(-1.5, 2, -1.5);
+    scene.add(rim);
 
-    const sleeve = new THREE.CylinderGeometry(0.041, 0.054, 1, 16);
-    const forearm = new THREE.CylinderGeometry(0.024, 0.038, 1, 16);
+    const sleeve = new THREE.CylinderGeometry(0.052, 0.043, 1, 24);
+    const forearm = new THREE.CylinderGeometry(0.024, 0.038, 1, 24);
+    const elbowJoint = new THREE.SphereGeometry(0.041, 20, 14);
+    const shoulderJoint = new THREE.SphereGeometry(0.051, 20, 14);
     function makeHand(side: Side) {
       const skeleton = rig.bones.filter((bone) => bone.name.endsWith(`_${side}`));
       const rest = skeleton.find((bone) => bone.name === `hand_${side}`)!;
@@ -153,7 +206,10 @@ export default function SignerViewer({ activeGloss, stepKey, className }: Props)
         segment.quaternion.setFromUnitVectors(up, delta.normalize());
       }
       joints.delete(rest.name);
-      return { side, hand, joints, upper: mesh(sleeve, cloth, scene), lower: mesh(forearm, skin, scene) };
+      return {
+        side, hand, joints, upper: mesh(sleeve, cloth, scene), lower: mesh(forearm, skin, scene),
+        shoulderCap: mesh(shoulderJoint, cloth, scene), elbowCap: mesh(elbowJoint, cloth, scene),
+      };
     }
     const hands = [makeHand('R'), makeHand('L')];
     function armSegment(object: THREE.Mesh, start: THREE.Vector3, end: THREE.Vector3) {
@@ -163,18 +219,29 @@ export default function SignerViewer({ activeGloss, stepKey, className }: Props)
       object.quaternion.setFromUnitVectors(up, delta.normalize());
     }
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const cameraTarget = v(CAMERA_PRESETS.medium.target);
+    const goalPosition = new THREE.Vector3();
+    const goalTarget = new THREE.Vector3();
+    const updateCamera = (blend: number) => {
+      const goal = CAMERA_PRESETS[presetRef.current];
+      goalTarget.set(goal.target[0], goal.target[1], goal.target[2]);
+      goalPosition.set(goal.position[0], goal.position[1], goal.position[2]).sub(goalTarget)
+        .multiplyScalar(Math.max(1, 1.05 / camera.aspect)).add(goalTarget);
+      camera.position.lerp(goalPosition, blend);
+      cameraTarget.lerp(goalTarget, blend);
+      camera.lookAt(cameraTarget);
+    };
     const onResize = () => {
       const width = Math.max(1, mount.clientWidth);
       const height = Math.max(1, mount.clientHeight);
       camera.aspect = width / height;
-      camera.position.set(0, 1.38, Math.max(1.47, 1.39 / camera.aspect));
-      camera.lookAt(0, 1.38, 0);
       camera.updateProjectionMatrix();
       renderer.setSize(width, height);
     };
     const observer = new ResizeObserver(onResize);
     observer.observe(mount);
     onResize();
+    updateCamera(1);
     let raf = 0;
     let started = performance.now();
     let last = started - 16;
@@ -182,12 +249,24 @@ export default function SignerViewer({ activeGloss, stepKey, className }: Props)
     const tick = (now: number) => {
       if (step.current.gloss !== previous.gloss || step.current.key !== previous.key) started = now;
       previous = step.current;
-      const smoothing = motion.matches ? 1 : 1 - Math.exp(-18 * Math.min((now - last) / 1000, 0.05));
+      const dt = Math.min((now - last) / 1000, 0.05);
+      const smoothing = motion.matches ? 1 : 1 - Math.exp(-18 * dt);
       last = now;
-      for (const { side, hand, joints, upper, lower } of hands) {
-        const { a, b, blend, offset, trained } = handsAt(previous.gloss ?? '', side, (now - started) / 1000, motion.matches);
-        const target = (pose: HandPose) => mirror(v(locations[pose.loc ?? 'deletreo'] ?? locations.neutral).add(v(pose.offset ?? [0, 0, 0])), side);
-        hand.position.lerp(target(a).lerp(target(b), blend).add(offset), smoothing);
+      updateCamera(motion.matches ? 1 : 1 - Math.exp(-9 * dt));
+      const time = (now - started) / 1000;
+      const breath = motion.matches ? 0 : Math.sin(now * 0.0016);
+      torso.scale.set(1.19 + 0.005 * breath, 1 + 0.004 * breath, 0.62 + 0.009 * breath);
+      const idle = previous.gloss || motion.matches ? 0 : 1;
+      headRig.rotation.x += (idle * breath * 0.008 - headRig.rotation.x) * smoothing;
+      headRig.rotation.y += (idle * Math.sin(now * 0.00065) * 0.012 - headRig.rotation.y) * smoothing;
+      for (const { side, hand, joints, upper, lower, shoulderCap, elbowCap } of hands) {
+        const { a, b, blend, offset, trained } = handsAt(previous.gloss ?? '', side, time, motion.matches);
+        const location = (pose: HandPose) => v(locations[pose.loc ?? 'deletreo'] ?? locations.neutral);
+        const target = (pose: HandPose) => mirror(location(pose).add(v(pose.offset ?? [0, 0, 0])), side);
+        const position = previous.gloss === 'HOLA' && side === 'R' && !motion.matches
+          ? location(a).add(v(greetingOffset(time)))
+          : target(a).lerp(target(b), blend).add(offset);
+        hand.position.lerp(position, smoothing);
         hand.quaternion.slerp(wrist(side, a, trained).slerp(wrist(side, b, trained), blend), smoothing);
         for (const [name, joint] of joints) {
           const bone = name.slice(0, -2);
@@ -196,6 +275,8 @@ export default function SignerViewer({ activeGloss, stepKey, className }: Props)
         }
         const shoulder = mirror(v([-0.165, 1.39, 0]), side);
         const elbow = shoulder.clone().lerp(hand.position, 0.42).add(mirror(v([-0.12, -0.14, 0.02]), side));
+        shoulderCap.position.copy(shoulder);
+        elbowCap.position.copy(elbow);
         armSegment(upper, shoulder, elbow);
         armSegment(lower, elbow, hand.position);
       }
@@ -207,7 +288,9 @@ export default function SignerViewer({ activeGloss, stepKey, className }: Props)
       cancelAnimationFrame(raf);
       observer.disconnect();
       geometry.forEach((g) => g.dispose());
-      [skin, cloth, features].forEach((material) => material.dispose());
+      [skin, cloth, features, shadow].forEach((material) => material.dispose());
+      background?.dispose();
+      key.shadow.dispose();
       renderer.dispose();
       renderer.domElement.remove();
     };
@@ -217,6 +300,20 @@ export default function SignerViewer({ activeGloss, stepKey, className }: Props)
     <div className={className}>
       <div ref={mountRef} role="img" className="h-64 w-full overflow-hidden rounded-xl bg-slate-900 sm:h-80" aria-label="Visor del avatar de señas" />
       {unavailable && <p className="mt-1 text-sm text-amber-200">El visor 3D necesita WebGL. Puedes seguir leyendo las glosas.</p>}
+      {!unavailable && (
+        <div role="group" aria-label="Encuadre del avatar" className="mt-2 flex flex-wrap gap-1.5">
+          {(Object.keys(CAMERA_PRESETS) as CameraPreset[]).map((id) => (
+            <button key={id} type="button" aria-pressed={preset === id}
+              className="min-h-10 rounded-lg border border-slate-600 bg-slate-800 px-2 text-xs font-semibold text-slate-100 hover:bg-slate-700 aria-pressed:border-cyan-300 aria-pressed:bg-cyan-950 aria-pressed:text-cyan-100 sm:px-3 sm:text-sm"
+              onClick={() => {
+                presetRef.current = id;
+                setPreset(id);
+              }}>
+              {CAMERA_PRESETS[id].label}
+            </button>
+          ))}
+        </div>
+      )}
       <p className="mt-1 text-sm text-slate-300" aria-live="polite">
         Pose activa: <strong>{activeGloss?.replace(/^LETRA_/, '') ?? 'reposo'}</strong>
       </p>
