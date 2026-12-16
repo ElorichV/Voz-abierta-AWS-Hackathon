@@ -19,11 +19,11 @@ aws-cli/2.43.3 Python/3.14.10 Windows/11 exe/AMD64
 
 ```text
 $ aws sts get-caller-identity --query "Account" --output text
-5548382*****   (cuenta verificada, región us-east-1)
+<AWS_ACCOUNT_ID>   (cuenta verificada, región us-east-1)
 
 $ aws configure list
-  access_key : ****************5WNC : shared-credentials-file
-  secret_key : ****************A3Ot : shared-credentials-file
+  access_key : <REDACTED> : shared-credentials-file
+  secret_key : <REDACTED> : shared-credentials-file
   region     : us-east-1           : config-file ~/.aws/config
 ```
 
@@ -45,7 +45,7 @@ Available Commands:
 ```text
 $ aws agent-toolkit add-skill --skill-name aws-amplify
 Installed aws-amplify (v3) to Universal (Codex, Devin, Gemini CLI,
-OpenCode, Windsurf) -> C:\Users\Lenovo/.agents\skills
+OpenCode, Windsurf) -> ~/.agents/skills
 ```
 
 La skill quedó instalada en `~/.agents/skills/aws-amplify/` (SKILL.md + references/)

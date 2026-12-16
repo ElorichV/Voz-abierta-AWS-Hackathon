@@ -11,6 +11,7 @@ frontend:
       commands:
         - npm ci
         - npm run build
+        - test -f amplify_outputs.json && cp amplify_outputs.json dist/amplify_outputs.json || true
   artifacts:
     baseDirectory: dist
     files:

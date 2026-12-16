@@ -32,18 +32,3 @@ El concurso es en línea. AWS exige un perfil en Builder Center, edad mínima de
 4. Envía antes del cierre y guarda la confirmación o la URL de tu proyecto. Publicar el artículo por sí solo no sustituye al envío al hackathon.
 
 Para el video: empieza con el problema y la mención del concurso, muestra el deletreo y el portal, y cierra explicando la captura local y qué tendría que validar la comunidad antes de publicar un corpus.
-
-## Aplicar el parche en la laptop
-
-Trabaja desde el repositorio de Studio, con el árbol limpio. Estas instrucciones son para PowerShell. Ajusta la ruta del archivo si no está en Descargas:
-
-```powershell
-git status --short --branch
-git am --keep-cr "$HOME\Downloads\vozstudio_repo.mbox"
-npm ci
-npm test
-npm run build
-git remote -v
-```
-
-Si Git reporta un conflicto, revisa `git status` antes de continuar. No apliques el parche sobre la tesis. Crea el repo de Studio en GitHub si no existe, o usa el remoto de Studio que ya tienes. Después de revisar lo que hará público ese remoto, sube `main` con `git push -u origin main` **solo si `origin` apunta al repo correcto**. Copia la URL pública que abre en incógnito y agrégala al artículo y al envío.
