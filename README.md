@@ -6,6 +6,8 @@ Voz Abierta Studio es un prototipo educativo de Lengua de Señas Mexicana (LSM) 
 
 > **Contenido experimental y no certificado.** Las señas no han sido validadas ni certificadas por intérpretes, asociaciones ni autoridades de LSM. No sustituye a un intérprete certificado.
 
+> **Ecosistema Voz Abierta:** Este repositorio corresponde a **Voz Abierta Studio** (plataforma educativa y de validación comunitaria sobre **AWS Amplify Gen 2**). ¿Buscas el prototipo local de traducción bidireccional en tiempo real? Visita el proyecto hermano: [**Voz Abierta (AI Hackathon × Clara)**](https://github.com/ElorichV/Voz-abierta).
+
 ## Qué puedes probar
 
 | Modo | Qué hace |
