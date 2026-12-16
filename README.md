@@ -1,119 +1,83 @@
 # Voz Abierta Studio
 
+[English](README.en.md) · [Demo en AWS Amplify](https://main.d3xi4aytnusug.amplifyapp.com/)
+
+Voz Abierta Studio es un prototipo educativo de Lengua de Señas Mexicana (LSM) para practicar con un avatar y reunir muestras que puedan revisar comunidades sordas e intérpretes.
+
 > **Contenido experimental y no certificado.** Las señas no han sido validadas ni certificadas por intérpretes, asociaciones ni autoridades de LSM. No sustituye a un intérprete certificado.
 
-Puente bidireccional entre español y **Lengua de Señas Mexicana (LSM)** para el aula,
-más un estudio comunitario de validación en campo con asociaciones de personas sordas.
+## Qué puedes probar
 
-- **Hackathon:** AWS "Amplify Your Ideas" — track `#social-good`
-- **Tesis:** módulo de validación en campo de *Voz-abierta* (corpus LSM + reviews de intérpretes)
-- **Demo en vivo:** https://main.d3xi4aytnusug.amplifyapp.com
+| Modo | Qué hace |
+| --- | --- |
+| Aula | Escribe o dicta en español y el avatar reproduce glosas y deletreo. Con cámara y permiso, reconoce unos pocos gestos de demostración. |
+| Abecedario y frases | Practica 29 letras, incluidas LL, Ñ y RR. Prueba «Hola», «¿Cómo estás?» o «Soy [nombre]». |
+| Portal de señas guardadas | Filtra el catálogo, reproduce una entrada en el avatar y consulta sus muestras asociadas. El portal no muestra reseñas. |
+| Demo de 1 clic | Simula ambos sentidos de la interacción sin pedir cámara ni micrófono. |
 
-## Arquitectura
+El avatar tiene dedos articulados y tres encuadres: **Plano medio**, **Ver manos** y **Perfil 3/4**. El Estudio, separado del portal, permite capturar muestras, exportar el corpus en JSON y registrar observaciones de validación.
+
+## Cómo funciona
 
 ```mermaid
-flowchart LR
-    subgraph Browser["Navegador (100% local)"]
-        Mic["Web Speech API<br/>es-MX"] --> Gloss["Mapeador<br/>español → glosa LSM"]
-        Cam["Cámara"] --> MP["MediaPipe HandLandmarker<br/>WASM client-side"]
-        MP --> Clf["Clasificador<br/>heurístico"]
-        Clf --> TTS["speechSynthesis<br/>es-MX"]
-        Gloss --> Rig["Visor 3D Three.js<br/>(rig manos/torso)"]
-    end
-
-    subgraph Amplify["AWS Amplify Gen 2 (us-east-1)"]
-        Cognito["Cognito<br/>Validadores LSM"]
-        AppSync["AppSync GraphQL"]
-        DDB["DynamoDB<br/>SignEntry · ValidationReview · LandmarkSample"]
-        S3["S3 landmarkCorpus<br/>solo JSON de landmarks"]
-    end
-
-    Browser -->|HTTPS| AppSync --> DDB
-    Browser -->|JSON normalizado| S3
-    Browser -->|email+password| Cognito
+flowchart TD
+    Text["Texto o dictado"] --> Gloss["Léxico de glosas y deletreo"]
+    Gloss --> Avatar["Avatar Three.js"]
+    Camera["Cámara"] --> Hands["MediaPipe en el navegador"]
+    Hands --> Voice["Reglas de gestos y speechSynthesis"]
+    Hands --> Studio["Estudio: muestra con consentimiento"]
+    Studio --> Local["localStorage y exportación JSON"]
+    Studio --> Cloud["Amplify Gen 2 y Cognito: Validadores"]
+    Cloud --> S3["S3: coordenadas JSON"]
+    Cloud --> Data["AppSync y DynamoDB: catálogo y metadatos"]
 ```
 
-**Privacidad por diseño:** el video nunca sale del navegador. MediaPipe extrae 21
-landmarks por mano en WASM local; a S3 solo suben vectores normalizados
-(relativos a la muñeca, escalados por distancia muñeca→MCP medio). No se almacenan
-imágenes ni video. Las coordenadas describen movimientos de personas: pide su
-autorización antes de grabar y evita incluir datos identificatorios.
+1. **Español a avatar.** [El mapeador de glosas](src/lib/gloss.ts) normaliza el texto y lo compara con un léxico; [la reproducción](src/three/motion.ts) anima las poses disponibles o recurre al deletreo. «Soy [nombre]» reproduce `YO` y deletrea el nombre. No usa IA generativa ni traduce libremente LSM.
+2. **Cámara a voz.** [MediaPipe](src/mediapipe/HandCapture.tsx) sí usa aprendizaje automático: detecta puntos de las manos en el navegador. Unas reglas asignan unos pocos gestos de demostración y el navegador los lee con `speechSynthesis`. No reconoce conversaciones.
+3. **Corpus.** [El Estudio](src/pages/Studio.tsx) normaliza los puntos respecto de la muñeca y a la escala de la mano. Con Amplify configurado, escribe el JSON en S3 y registra sus metadatos mediante AppSync en DynamoDB. Solo el grupo Cognito `Validadores` tiene permisos de escritura en AWS; la configuración permite lectura pública. Sin sincronización, las muestras quedan en `localStorage` del mismo navegador y sitio y se pueden exportar a JSON.
 
-## Funcionalidades
+### Privacidad
 
-1. **Modo Aula (bidireccional)**
-   - Maestro → Alumna: texto o dictado (Web Speech API `es-MX`) → glosas por
-     coincidencias en el léxico → avatar Three.js. Para una palabra sin pose,
-     el avatar deletrea. No es traducción libre ni IA generativa.
-   - Alumna → Maestro: cámara + MediaPipe (2 manos) → clasificador heurístico
-     (palma abierta = `HOLA`, puño = `GRACIAS`) → `speechSynthesis es-MX`.
-   - **Modo Demo (1 clic):** simula ambos flujos sin cámara ni micrófono.
-2. **Abecedario y frases**
-   - 29 letras con Ñ, LL y RR; «Hola», «¿Cómo estás?» y «Soy [nombre]».
-   - Poses, movimientos y rig de manos adaptados de la tesis. Algunas formas de
-     la biblioteca de origen parten de configuraciones ASL; son aproximaciones
-     pendientes de revisión en LSM. Ver `src/lexicon/LICENSE-Voz-abierta.txt`.
-3. **Portal de intérpretes · señas guardadas**
-   - Consulta de entradas del léxico, el abecedario y metadatos de muestras
-     asociadas. Todos los ejemplos de la demo se presentan como borradores.
-   - No muestra reseñas. El estudio de captura se abre por separado desde el inicio.
-4. **Estudio Comunitario LSM**
-   - Review de ~30 s: Correcta / Ajustar mano / Ajustar cara / Variante regional
-     + organización y región.
-   - Grabador de muestras: 3 s de landmarks JSON → `landmarks/{signId}/…json` en S3.
-   - **Exportar corpus (.json)** para entrenamiento offline en Python de la tesis.
-   - Solo el grupo Cognito `Validadores` puede escribir en AWS. El catálogo
-     y las muestras en AWS tienen lectura pública en la configuración existente.
+No se suben ni se almacenan imágenes o video. La cámara se procesa en el navegador; la primera activación descarga el modelo y el WASM. El dictado es opcional y su tratamiento de audio depende del navegador. Guarda muestras solo con consentimiento explícito para el uso previsto. Como el backend permite lectura pública, no subas muestras privadas ni pongas nombres reales u otros datos identificatorios en las reseñas de la demo.
 
-## Correr en local
+## Arranque local
+
+Usa Node.js 24 y npm con soporte para el lockfile. Esta copia se verificó con Node.js `24.22.2` y npm `10.8.3`; el proyecto no fija versiones en `engines`. El entorno Windows documentado en la [evidencia de Agent Toolkit](docs/AGENT_TOOLKIT_PROOF.md) usó npm 11.
 
 ```bash
-npm install
-npm run dev        # Vite dev server
-npm test           # Vitest: mapeo de glosas + esquema de landmarks
-npm run build      # tsc + vite build → dist/
+npm ci
+npm test
+npm run dev
 ```
 
-Sin `amplify_outputs.json` el catálogo, el avatar y la exportación funcionan en
-modo local. Las muestras capturadas sin sincronización se conservan en
-`localStorage` tras recargar, dentro del mismo navegador y dirección del sitio.
-Exporta el JSON antes de borrar los datos del sitio. Las reseñas locales siguen
-siendo temporales. Para backend local:
+Abre la URL que imprime Vite. No hace falta una cuenta AWS para probar el catálogo, el avatar o la captura y exportación locales. Vitest cubre glosas y deletreo, validación y persistencia de muestras, y el ritmo del saludo. Para compilar y probar la salida de producción:
 
 ```bash
-npx ampx sandbox    # despliega sandbox personal y escribe amplify_outputs.json
+npm run build
+npm run preview
 ```
 
-## Deploy
+## Despliegue en Amplify
 
-Backend desplegado con `npx ampx sandbox --once` (stack
-`amplify-vozabiertastudio-Lenovo-sandbox-*`). Hosting: Amplify app
-`d3xi4aytnusug`, branch `main`, deploy manual por ZIP. Para CI conecta el repo
-Git y `amplify.yml` ya trae `npx ampx pipeline-deploy` en la fase backend.
+La demo pública se aloja en Amplify Hosting en `us-east-1` mediante un ZIP manual. El alojamiento del frontend y el backend son independientes:
 
-## Costos estimados (Free Tier, MVP = $0)
+1. Si necesitas el backend, configura un perfil AWS autorizado y ejecuta `npx ampx sandbox`. El sandbox crea recursos facturables. Para desarrollo con Vite, coloca el archivo de salidas generado en `public/amplify_outputs.json`. No lo subas a Git.
+2. Ejecuta `npm run build`. Sin salidas de Amplify, el resultado inicia en modo local. Para activar el backend en el despliegue, comprueba que el archivo de salidas del entorno correcto esté en la raíz de `dist/`.
+3. Comprime **el contenido** de `dist/`, con `index.html` y `assets/` en la raíz y rutas de archivo con `/`. En la consola de Amplify Hosting sube el ZIP a la rama correspondiente. Alternativamente, [`amplify.yml`](amplify.yml) contiene los comandos de compilación y `pipeline-deploy` para una conexión con Git. Comprueba en incógnito que el sitio y el avatar cargan sin iniciar sesión.
 
-| Servicio | Uso estimado MVP | Costo |
-|---|---|---|
-| Amplify Hosting | <1 GB almacenado, <15 GB servidos/mes | $0 |
-| Cognito | <50 k MAU | $0 |
-| AppSync | <250 k queries/mes (12 meses) | $0 |
-| DynamoDB | <25 GB + RCU/WCU on-demand bajo | $0 |
-| S3 | <5 GB, JSONs de ~50–200 KB | $0 |
-| CloudFront (Amplify) | incluido en hosting | $0 |
+Consulta el [despliegue manual de Amplify](https://docs.aws.amazon.com/amplify/latest/userguide/manual-deploys.html). Para una demo pequeña, el objetivo es **US$0 dentro de las franquicias o créditos aplicables**, no una factura comprobada ni una garantía. Revisa [los precios de Amplify](https://aws.amazon.com/amplify/pricing/) y [las condiciones de AWS Free Tier](https://aws.amazon.com/free/); Cognito, AppSync, DynamoDB y S3 pueden generar cargos según la cuenta, el plan y el uso. El modo local no requiere recursos de AWS.
 
-## Vínculo con la tesis Voz-abierta
+## Código, tesis y próximos pasos
 
-El `ValidationReview` captura el juicio de intérpretes/asociaciones por seña
-(correcta, ajustes, variantes regionales) y `LandmarkSample` produce un corpus
-normalizado en JSON para integrarlo con la tesis. El catálogo define la seña;
-las muestras son observaciones asociadas a esa entrada, no una validación
-automática. Para un corpus nacional, conservar variantes por región, documentar
-el consentimiento y hacer que intérpretes y comunidades revisen el material antes
-de publicarlo. Para entrenar un reconocedor, separar participantes y sesiones
-entre entrenamiento y evaluación.
+- [`src/pages/`](src/pages/): pantallas de Aula, Abecedario, Portal y Estudio.
+- [`src/lib/`](src/lib/) y [`src/mediapipe/`](src/mediapipe/): glosas, voz, captura y persistencia.
+- [`src/three/`](src/three/) y [`src/lexicon/`](src/lexicon/): visor, movimiento y datos de señas.
+- [`amplify/`](amplify/): autenticación, datos y almacenamiento.
 
-## Evidencia del Agent Toolkit
+Studio adapta el léxico y el rig de manos de la [tesis Voz-abierta](https://github.com/ElorichV/Voz-abierta). Algunas configuraciones de origen son aproximaciones basadas en ASL; no equivalen a una validación en LSM. Para construir un corpus nacional, la prioridad es acordar consentimiento y usos con las comunidades, conservar variantes regionales, documentar procedencia y revisión con intérpretes, y separar por participante y sesión los datos de entrenamiento y evaluación.
 
-Ver `docs/AGENT_TOOLKIT_PROOF.md` — skill `aws-amplify` instalada con
-`aws agent-toolkit add-skill` y usada para esta arquitectura Gen 2.
+## Hackathon
+
+Proyecto para [AWS Amplify Your Ideas](https://builder.aws.com/build/hackathons/f6996585-e410-3e91-911c-cffaf779e7ae/amplify-your-ideas), categoría `#social-good`. Consulta la [evidencia de instalación y uso de la skill de Amplify](docs/AGENT_TOOLKIT_PROOF.md), el [benchmark](docs/HACKATHON_BENCHMARK.md) y la [guía de entrega](docs/BUILDER_CENTER_SUBMISSION.md).
+
+Código bajo [licencia MIT](LICENSE). Se conserva el [aviso de la tesis](src/lexicon/LICENSE-Voz-abierta.txt) para los datos y el rig reutilizados. La licencia del software no concede permiso para publicar muestras de participantes.
